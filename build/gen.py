@@ -1,20 +1,35 @@
 #!/usr/bin/env python3
 """Generate static no-JS pages for art-plates and lyrics-database.
 
-Reads only the copies in ~/workspace/vercel-apps/<project>/.
+Reads the project copies under the workspace root (ART_PLATES_WORKSPACE_ROOT,
+default ~/workspace/vercel-apps — the taskitus monorepo copy, until the
+collector exists; point it at a checkout containing art-plates/ +
+lyrics-database/ to run against other copies).
 Lyrics pages link the shared living-background assets plus the property's
 own assets/site.css / assets/site.js (same links as lyrics-database/index.html);
 plates still reuse art-plates/index.html's <style> and scripts verbatim.
+Reuses each index.html's <style> verbatim (now the tiny tokens/overrides
+block; layout lives in assets/site.css) and emits the shared engine tags
+(assets/shared/) + assets/site.js instead of copying background scripts.
 Plate panel HTML is produced by a Python port of the JS renderMeta(),
 verified byte-identical against the original JS run in node.
+
+Site urls: HUB_URL (default https://casuconsulto.click) is stamped into
+every generated plate/lyric page (hub link) and asserted present; the
+head-theme guard is read from the source index.html by content (the
+script block containing data-theme), and page_shell emits the
+site-config.js loader before it, so the generated pages use
+SITE_CONFIG.themeKey like the viewer does.
 """
 import html as htmllib
 import json
+import os
 import re
 import unicodedata
 from pathlib import Path
 
-WS = Path("/home/hatch/workspace/vercel-apps")
+WS = Path(os.environ.get("ART_PLATES_WORKSPACE_ROOT", "/home/hatch/workspace/vercel-apps"))
+HUB_URL = os.environ.get("HUB_URL", "https://casuconsulto.click")
 GEN = Path(__file__).parent  # was /tmp/staticgen; intermediates now live beside this script
 
 # ---------------------------------------------------------------- helpers
@@ -102,6 +117,15 @@ def render_meta(md):
     return "".join(out)
 
 # ---------------------------------------------------------------- plates
+# Shared engine tags emitted by every static plate page (same tags as
+# index.html): glyph field + living background + theme toggle from
+# assets/shared/, measured-glitch ticker from assets/site.js.
+PLATES_QUIET_SEL = ".mat, .panel, .thumb, .gap-cell, .nav, .plate-head, .index-top"
+SHARED_TAGS = f"""<script src="/assets/shared/js/glyph-field.js" data-quiet-sel="{PLATES_QUIET_SEL}"></script>
+    <script src="/assets/shared/js/living-background.js"></script>
+    <script src="/assets/shared/js/theme-toggle.js"></script>
+    <script src="/assets/site.js"></script>"""
+
 def build_plates():
     src = WS / "art-plates"
     html = (src / "index.html").read_text()
@@ -115,13 +139,11 @@ def build_plates():
     style = extract_style(html)
     chrome = extract_chrome(html)
     scripts = script_blocks(html)
-    assert len(scripts) == 5, f"plates script blocks: {len(scripts)}"
-    head_theme = scripts[0][1]
-    viewer = scripts[2][1]  # [1] is the META-only block
-    tail_marker = "buildGrid();\n      render();"
-    assert tail_marker in viewer
-    theme_glitch = viewer[viewer.index(tail_marker) + len(tail_marker):]
-    living, glyph = scripts[3][1], scripts[4][1]
+    # index.html now loads the shared engines + site.js by <script src>;
+    # static pages emit the same tags (SHARED_TAGS above). Only the
+    # head-theme guard (the script block containing data-theme) is
+    # still copied verbatim; the site-config loader goes before it.
+    head_theme = next(c for _, c in scripts if 'data-theme' in c)
 
     plates = ["01","02","03","04","05","07","08","09","10","11","12","13",
               "14","15","16","17","18","19","20","21","23","24","25","26","27",
@@ -132,11 +154,7 @@ def build_plates():
     assert not (src / "assets" / "22.jpg").exists()
 
     extra_css = """
-/* static-page additions: plain-link nav + index anchors reuse button/thumb styles */
-.nav a{display:inline-flex;align-items:center;justify-content:center;min-height:2.75rem;border:1px solid var(--line);background:var(--btn-bg);color:var(--ink);border-radius:999px;padding:.55rem 1.25rem;font-size:1rem;min-width:7.5rem;text-decoration:none}
-.nav a:hover{background:var(--btn-bg-hover)}
-.nav a[aria-disabled="true"]{opacity:.35;pointer-events:none}
-a.thumb,a.gap-cell{text-decoration:none}
+/* static-page additions: index anchors reuse button/thumb styles */
 .noscript-note{position:relative;z-index:1;text-align:center;padding:.6rem 1rem;font-size:.9rem}
 .noscript-note a{color:var(--green)}
 """
@@ -145,20 +163,22 @@ a.thumb,a.gap-cell{text-decoration:none}
         return f"""<!doctype html>
 <html lang="en">
   <head>
+<script src="/assets/shared/js/site-config.js"></script>
 <script>{head_theme}</script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="data:," />
+    <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
     <title>{esc(title)}</title>
+    <link rel="stylesheet" href="/assets/shared/css/living-background.css" />
+    <link rel="stylesheet" href="/assets/site.css" />
     <style>{style}{extra_css}</style>
   </head>
   <body>
     {chrome}
 {body_inner}
-    <script>{theme_glitch}</script>
-    <script>{living}</script>
-    <script>{glyph}</script>
+    {SHARED_TAGS}
   </body>
 </html>
 """
@@ -169,7 +189,7 @@ a.thumb,a.gap-cell{text-decoration:none}
         return f"""<nav class="nav" aria-label="Plate navigation">
         {p}
         <a href="index.html">Index</a>
-        <button id="themeToggle" type="button" aria-pressed="false" aria-label="Theme: paper is the default; switch to the dark variant">&#9719; paper</button>
+        <button id="themeToggle" type="button" aria-pressed="false" aria-label="Theme: dark is the default; switch to the paper variant">&#9719; paper</button>
         <button type="button" id="bgToggle" aria-pressed="true">Living background &middot; on</button>
         {n}
       </nav>"""
@@ -217,6 +237,7 @@ a.thumb,a.gap-cell{text-decoration:none}
         prev_href, next_href = prev_next[num]
         body = f"""<main class="viewer" id="viewer">
       <div class="plate-head">
+        <a class="hub-link" href="{HUB_URL}">← all projects</a>
         <h1 id="plateTitle">{title_h1}</h1>
         <p class="count" id="plateCount">{count}</p>
         <p class="note{note_cls}" id="plateNote">{note}</p>
@@ -241,6 +262,7 @@ a.thumb,a.gap-cell{text-decoration:none}
     cells.append('<a class="thumb group" href="32.html" aria-label="View plates 29, 30 and 31 photographed together"><img loading="lazy" src="../assets/32.jpg" alt="" /><span class="t-label">29&ndash;31 together</span></a>')
     idx_body = f"""<section class="index-view open" id="indexView" aria-label="Plate index">
       <div class="index-top">
+        <a class="hub-link" href="{HUB_URL}">← all projects</a>
         <h2>All plates</h2>
         <p class="count">31 views &middot; 30 plates + group shot &middot; plate 06 analysis only &middot; <a href="../">interactive viewer</a></p>
       </div>
@@ -250,6 +272,11 @@ a.thumb,a.gap-cell{text-decoration:none}
     </section>"""
     (outdir / "index.html").write_text(page_shell("All plates — Art Plates", idx_body))
     written.append("index.html")
+    # every static page links back to the hub and navigates by real links
+    for f in written:
+        html = (outdir / f).read_text()
+        assert f'href="{HUB_URL}"' in html, f"{f}: hub link missing"
+        assert 'href="#' not in html, f"{f}: hash link present"
     print("plates: wrote", len(written), "pages:", ", ".join(written))
     return src
 
@@ -268,19 +295,15 @@ def build_lyrics():
     lyrics, seeds = data["lyrics"], data["seeds"]
     assert len(lyrics) == 252 and len(seeds) == 8
 
+    style = extract_style(html)
     chrome = extract_chrome(html)
     scripts = script_blocks(html)
-    head_theme = scripts[0][1]
-    # index.html links (not inlines) the shared + property assets now:
-    # scripts[1]=app.js, [2]=glyph-field, [3]=living-background,
-    # [4]=theme-toggle, [5]=site.js (measured glitch). theme toggle + glitch
-    # no longer live in app.js; assert the shape so a drift fails loudly.
-    assert scripts[1][0].strip().startswith('src="app.js"'), scripts[1][0]
-    assert 'glyph-field.js' in scripts[2][0] and 'data-quiet-sel' in scripts[2][0], scripts[2][0]
-    assert 'living-background.js' in scripts[3][0], scripts[3][0]
-    assert 'theme-toggle.js' in scripts[4][0], scripts[4][0]
-    assert scripts[5][0].strip().startswith('src="/assets/site.js"'), scripts[5][0]
-    assert '/* theme toggle' not in appjs and 'measured glitch' not in appjs
+    head_theme = next(c for _, c in scripts if 'data-theme' in c)
+    # scripts[1] is <script src="app.js"> (empty); scripts[2]=living, scripts[3]=glyph
+    assert scripts[1][0].strip().startswith("src="), scripts[1][0]
+    living, glyph = scripts[2][1], scripts[3][1]
+    tg_marker = "/* theme toggle"
+    theme_glitch = appjs[appjs.index(tg_marker):]
 
     # stable slugs, collision-checked
     used = {}
@@ -310,18 +333,29 @@ def build_lyrics():
     collisions = [t for t in used if re.search(r"-\d+$", t)]
     print("lyrics: slugs assigned for", len(items), "items; collision-suffixed slugs:", collisions or "none")
 
+    extra_css = """
+/* static-page additions */
+main.static{grid-template-columns:1fr;max-width:920px;margin:0 auto;width:100%}
+.detail .navrow{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.detail .navrow a{background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:4px;padding:6px 10px;font-size:12px;text-decoration:none}
+.detail .navrow a:hover{border-color:var(--magenta);color:var(--magenta)}
+.detail .navrow a[aria-disabled="true"]{opacity:.35;pointer-events:none}
+#list li a{font-weight:bold;text-decoration:none}
+#list li a:hover{text-decoration:underline}
+.noscript-note{position:relative;z-index:1;text-align:center;padding:.6rem 1rem;font-size:12px;color:var(--muted)}
+"""
+
     def page_shell(title, stats_text, body_inner):
         return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
+<script src="/assets/shared/js/site-config.js"></script>
 <script>{head_theme}</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <title>{esc_q(title)}</title>
-<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
-<link rel="stylesheet" href="/assets/shared/css/living-background.css">
-<link rel="stylesheet" href="/assets/site.css">
+<style>{style}{extra_css}</style>
 </head>
 <body>
 {chrome}
@@ -338,10 +372,9 @@ def build_lyrics():
   252 drive lyrics (161 ozmos + 91 cito-nihil-old) + 8 audio seeds with playback. dumps, mashups, edits, finished marks, descriptions, review prompts, and recorded seeds you save here live in this browser (localStorage) only &mdash; nothing is sent anywhere.
   hard rule: this app never writes lyrics. it retrieves, searches, and juxtaposes oz's own fragments. audio seed files are bundled; the 250 guitar-recording seeds live in the Suno corpus, not here.
 </footer>
-<script src="/assets/shared/js/glyph-field.js" data-quiet-sel="header, aside, .detail, footer, .box, .pair .one"></script>
-<script src="/assets/shared/js/living-background.js"></script>
-<script src="/assets/shared/js/theme-toggle.js"></script>
-<script src="/assets/site.js"></script>
+<script>{theme_glitch}</script>
+<script>{living}</script>
+<script>{glyph}</script>
 </body>
 </html>
 """

@@ -1,5 +1,10 @@
 const fs = require('fs');
-const html = fs.readFileSync('/home/hatch/workspace/vercel-apps/art-plates/index.html','utf8');
+// input: the art-plates viewer index.html (a cross-repo read — the META
+// literal lives there, not in this repo). ART_PLATES_INDEX_PATH overrides;
+// default is the taskitus monorepo copy (see gen.py's
+// ART_PLATES_WORKSPACE_ROOT for the same note).
+const INDEX = process.env.ART_PLATES_INDEX_PATH || '/home/hatch/workspace/vercel-apps/art-plates/index.html';
+const html = fs.readFileSync(INDEX, 'utf8');
 const start = html.indexOf('var META = ') + 'var META = '.length;
 const end = html.indexOf('</script>', start);
 let lit = html.slice(start, end).trim();

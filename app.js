@@ -745,8 +745,10 @@ function renderResultsList() {
       + '<p><b>' + esc(r.title) + '</b></p>' + (r.concept ? '<p>' + esc(r.concept) + '</p>' : '') + refChipsHTML(r.lyricKeys || []);
     if (r.seeds && r.seeds.length) h2 += '<p class="empty">seeds used</p><div>' + r.seeds.map(function (s) { return '<span class="tag">' + esc(typeof s === 'string' ? s : (s && s.title) || JSON.stringify(s)) + '</span>'; }).join('') + '</div>';
     if (r.resultClipIds && r.resultClipIds.length) h2 += '<p class="empty">result clips</p><ul>' + r.resultClipIds.map(function (clip) {
-      var href = String(clip).indexOf('http') === 0 ? clip : 'https://suno.com/song/' + clip;
-      return '<li><a href="' + esc(href) + '" target="_blank" rel="noreferrer">' + esc(String(clip).indexOf('http') === 0 ? clip : 'suno.com/song/' + clip) + '</a></li>';
+      var sunoBase = (window.SITE_CONFIG && window.SITE_CONFIG.sunoSongUrl) || 'https://suno.com/song/';
+      var sunoLabel = sunoBase.replace(/^https?:\/\//, '');
+      var href = String(clip).indexOf('http') === 0 ? clip : sunoBase + clip;
+      return '<li><a href="' + esc(href) + '" target="_blank" rel="noreferrer">' + esc(String(clip).indexOf('http') === 0 ? clip : sunoLabel + clip) + '</a></li>';
     }).join('') + '</ul>';
     h2 += '<p class="empty">' + formatDate(r.createdAt) + (r.updatedAt !== r.createdAt ? ' · updated ' + formatDate(r.updatedAt) : '') + '</p></div>';
     return h2;
