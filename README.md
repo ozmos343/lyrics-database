@@ -1,7 +1,9 @@
 # lyrics database
 
 oz's lyrics / ideas database site — 252 lyrics with full bodies, plus
-audio. one real file per lyric, readable with javascript disabled.
+audio. one real file per lyric, readable with javascript disabled,
+because a lyric you can't read without a runtime is just a rumor
+with styling.
 
 live: https://lyrics.casuconsulto.click
 
@@ -14,19 +16,27 @@ live: https://lyrics.casuconsulto.click
 
 ## deploy
 
-static site, no build step. from this directory:
+static site, no build step. deploys go through the deployment
+driver, preview first — no hand-rolled vercel cli deploys, no
+copy-set roulette:
 
-    vercel deploy --prod --yes --scope ${VERCEL_SCOPE:-ozmos}
+    ~/workspace/deploy-budget/driver/deploy.py lyrics-database --channel preview --what "..." --why-prod "..." --verified "..."
+    ~/workspace/deploy-budget/driver/deploy.py lyrics-database --what "..." --why-prod "..." --verified "..."
 
-a fresh clone needs `vercel link` first (the `.vercel/` linkage is
-per-machine state and is not committed). then point the subdomain at the
-project (porkbun CNAME to the per-domain `vercel-dns-017.com` target).
+preview lives at lyrics.preview.casuconsulto.click; prod is a
+deliberate batched release once preview looks right. a deploy only
+counts as successful when the driver token is observed live at
+`/.deploy-token` on the deployed surface — green command output
+alone proves nothing except optimism.
+
+one-time setup, already done: the subdomain points at the project
+via a porkbun CNAME to the per-domain `vercel-dns-017.com` target.
 
 ## config
 
 one shared site config, `assets/shared/js/site-config.js`, holds the
 values that tie this site to oz's setup — a fork changes them there
-and nowhere else:
+and nowhere else. one knob panel, no treasure hunt:
 
 - `themeKey` — the localStorage key the theme toggle and the head
   bootstrap use, on the database and every generated lyric page.
@@ -38,14 +48,15 @@ and nowhere else:
 - `hubUrl` — the projects hub this site belongs to.
   default `https://casuconsulto.click`. (this repo has no hub link in
   its pages; the value is kept so the config shape matches the other
-  explorer/reader sites.)
+  explorer/reader sites. a vestigial organ, but a documented one.)
 - `siteUrl` — this site's own canonical url, used in the og tags.
   default `https://lyrics.casuconsulto.click`.
 - `sunoSongUrl` — the url template for result-clip links in `app.js`.
   default `https://suno.com/song/`.
 
 generator env vars (`build/gen.py`, shared with art-plates — it
-generates both properties' static pages):
+generates both properties' static pages, one generator wearing two
+hats):
 
 - `HUB_URL` — hub link stamped into generated plate pages, and what
   the build's hub-link assert checks. default
@@ -68,6 +79,3 @@ needs the generator reconciled with the current shell first; the
 `SITE_CONFIG` changes in `lyrics/*.html` were applied directly (one
 exact-line replacement per page) and the plates half of the generator
 is verified working (see art-plates).
-
-`VERCEL_SCOPE` — the vercel scope in the deploy line above
-(default `ozmos`).
